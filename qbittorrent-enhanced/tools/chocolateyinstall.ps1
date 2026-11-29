@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop';
 
-$url = 'https://github.com/c0re100/qBittorrent-Enhanced-Edition/releases/download/release-5.2.3.10/qbittorrent_enhanced_5.2.3.10_x64_setup.exe'
-$Checksum = '5b19a1e734505a64d077a994bb9f8bcd52569308841fe4372f75c55df47d0340'
+$url = 'https://github.com/c0re100/qBittorrent-Enhanced-Edition/releases/download/release-5.3.1.10/qbittorrent_enhanced_5.3.1.10_x64_setup.exe'
+$Checksum = 'c25898b2ef4b7d1384b1ce1fa6a072bec6ff7566d08242928aca9e9d1aab4de2'
 
 $packageArgs = @{
   packageName    = $env:ChocolateyPackageName
