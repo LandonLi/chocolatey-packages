@@ -1,0 +1,27 @@
+name: Test Pushover
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Send test Pushover notification
+        env:
+          PUSHOVER_APP_TOKEN: ${{ secrets.PUSHOVER_APP_TOKEN }}
+          PUSHOVER_USER_KEY: ${{ secrets.PUSHOVER_USER_KEY }}
+        run: |
+          python3 scripts/notify_pushover.py \
+            --title "Chocolatey CI Pushover Test" \
+            --message "Pushover notification integration is working! (fastfetch / nexttrace / qbittorrent-enhanced)" \
+            --priority 0 \
+            --url "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --url-title "View Workflow Run"
