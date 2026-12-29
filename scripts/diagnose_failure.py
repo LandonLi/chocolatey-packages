@@ -82,9 +82,46 @@ def fetch_failed_jobs(repo: str, run_id: str, token: str) -> list[dict[str, Any]
     return [j for j in jobs if j.get("conclusion") == "failure"]
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _fetch_with_clean_redirect(
+    url: str, token: str, timeout: int = 60
+) -> tuple[int, bytes]:
+    opener = urllib.request.build_opener(_NoRedirectHandler)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": GITHUB_API_VERSION,
+            "User-Agent": USER_AGENT,
+        },
+        method="GET",
+    )
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code in (301, 302, 303, 307, 308):
+            redirect_url = exc.headers.get("Location")
+            if not redirect_url:
+                return exc.code, b""
+            # Fetch pre-signed storage URL without Authorization header.
+            dl_req = urllib.request.Request(redirect_url, headers={"User-Agent": USER_AGENT})
+            try:
+                with urllib.request.urlopen(dl_req, timeout=timeout) as dl_resp:
+                    return dl_resp.status, dl_resp.read()
+            except urllib.error.HTTPError as dl_exc:
+                return dl_exc.code, dl_exc.read()
+        return exc.code, exc.read()
+
+
 def fetch_job_log_tail(repo: str, job_id: int, token: str, max_lines: int = 120) -> str:
     url = f"https://api.github.com/repos/{repo}/actions/jobs/{job_id}/logs"
-    status, body = github_request(url, token, timeout=60)
+    status, body = _fetch_with_clean_redirect(url, token, timeout=60)
     if status != 200:
         return f"(Could not download job logs: HTTP {status})"
     lines = body.decode("utf-8", errors="replace").splitlines()
@@ -105,7 +142,7 @@ def fetch_failure_diag_artifacts(repo: str, run_id: str, token: str) -> dict[str
         dl_url = artifact.get("archive_download_url")
         if not dl_url:
             continue
-        dl_status, zip_bytes = github_request(dl_url, token, timeout=60)
+        dl_status, zip_bytes = _fetch_with_clean_redirect(dl_url, token, timeout=60)
         if dl_status != 200:
             continue
         try:
