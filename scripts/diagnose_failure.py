@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import os
@@ -286,7 +287,65 @@ def upsert_failure_issue(repo: str, token: str, run_id: str, body: str) -> str:
     return created.get("html_url") or f"https://github.com/{repo}/issues/{number}"
 
 
+def resolve_open_failure_issues(repo: str, token: str, run_id: str) -> list[int]:
+    query = urllib.parse.urlencode({"state": "open", "labels": ISSUE_LABEL, "per_page": 50})
+    list_url = f"https://api.github.com/repos/{repo}/issues?{query}"
+    status, resp_body = github_request(list_url, token)
+    if status != 200:
+        raise RuntimeError(f"Failed to list open {ISSUE_LABEL} issues: HTTP {status}")
+
+    issues = [i for i in json.loads(resp_body.decode("utf-8")) if "pull_request" not in i]
+    if not issues:
+        print(f"No open {ISSUE_LABEL} issues to close.")
+        return []
+
+    run_url = f"https://github.com/{repo}/actions/runs/{run_id}"
+    closed: list[int] = []
+    for issue in issues:
+        num = issue["number"]
+        comment_url = f"https://api.github.com/repos/{repo}/issues/{num}/comments"
+        comment_body = f"Resolved: `Publish Packages` run [`{run_id}`]({run_url}) succeeded."
+        c_status, _ = github_request(comment_url, token, method="POST", payload={"body": comment_body})
+        if c_status not in (200, 201):
+            print(f"Warning: failed to comment on issue #{num}: HTTP {c_status}", file=sys.stderr)
+
+        patch_url = f"https://api.github.com/repos/{repo}/issues/{num}"
+        p_status, _ = github_request(
+            patch_url, token, method="PATCH", payload={"state": "closed", "state_reason": "completed"}
+        )
+        if p_status == 200:
+            print(f"Closed recovered {ISSUE_LABEL} issue #{num}")
+            closed.append(num)
+        else:
+            print(f"Warning: failed to close issue #{num}: HTTP {p_status}", file=sys.stderr)
+
+    if closed:
+        try:
+            from notify_pushover import send_pushover
+
+            refs = ", ".join(f"#{n}" for n in closed)
+            send_pushover(
+                title="Chocolatey CI Recovered",
+                message=f"Workflow run #{run_id} succeeded. Auto-closed issue(s): {refs}",
+                priority=0,
+                url=run_url,
+                url_title="View Workflow Run",
+            )
+        except Exception as exc:
+            print(f"Pushover recovery notification skipped: {exc}", file=sys.stderr)
+
+    return closed
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Diagnose or resolve CI failure issues.")
+    parser.add_argument(
+        "--resolve",
+        action="store_true",
+        help="Close open ci-failure issues when the workflow recovers.",
+    )
+    args = parser.parse_args()
+
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     run_id = os.environ.get("WORKFLOW_RUN_ID", "").strip()
@@ -297,6 +356,10 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
+
+    if args.resolve:
+        resolve_open_failure_issues(repo, token, run_id)
+        return 0
 
     failed_jobs = fetch_failed_jobs(repo, run_id, token)
     job_logs: dict[str, str] = {}

@@ -284,3 +284,37 @@ jobs:
           PUSHOVER_APP_TOKEN: ${{ secrets.PUSHOVER_APP_TOKEN }}
           PUSHOVER_USER_KEY: ${{ secrets.PUSHOVER_USER_KEY }}
         run: python3 scripts/diagnose_failure.py
+
+  resolve_failure_issues:
+    name: Resolve Recovered Failure Issues
+    needs: [check, verify_and_publish, commit_updates]
+    if: >-
+      always() &&
+      needs.check.result == 'success' &&
+      needs.check.outputs.has_check_errors != 'true' &&
+      needs.verify_and_publish.result != 'failure' &&
+      needs.verify_and_publish.result != 'cancelled' &&
+      needs.commit_updates.result != 'failure' &&
+      needs.commit_updates.result != 'cancelled' &&
+      inputs.dry_run != true &&
+      inputs.force_test != true
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Close open ci-failure issues on recovery
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+          PUSHOVER_APP_TOKEN: ${{ secrets.PUSHOVER_APP_TOKEN }}
+          PUSHOVER_USER_KEY: ${{ secrets.PUSHOVER_USER_KEY }}
+        run: python3 scripts/diagnose_failure.py --resolve
