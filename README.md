@@ -38,4 +38,4 @@ Package updates are managed declaratively in [`packages.json`](packages.json) an
   - `package`: `all`, `fastfetch`, `nexttrace`, or `qbittorrent-enhanced`.
   - `dry_run`: Build, install, smoke-test, and uninstall without pushing or committing.
   - `force_test`: Re-test the current `.nuspec` version(s) without publishing.
-- **Optional AI Failure Diagnosis**: Set repository variable `ENABLE_AI_DIAGNOSIS=true` (and optional `AI_API_KEY`, `AI_API_BASE`, `AI_MODEL` secrets/vars) to enable [`.github/workflows/diagnose-failure.yml`](.github/workflows/diagnose-failure.yml), which opens or updates a `ci-failure` issue on workflow failures.
+- **Optional AI Failure Diagnosis**: Set repository variable `ENABLE_AI_DIAGNOSIS=true` (and optional `AI_API_KEY`, `AI_API_BASE`, `AI_MODEL` secrets/vars) to enable the `diagnose` job in [`.github/workflows/publish-packages.yml`](.github/workflows/publish-packages.yml), which opens or updates a `ci-failure` issue on workflow failures.
