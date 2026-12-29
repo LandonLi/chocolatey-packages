@@ -8,7 +8,7 @@ $packageArgs = @{
   unzipLocation = $toolsDir
   url           = $url
   softwareName  = 'fastfetch*'
-  checksum      = ''
+  checksum      = '1FA6D2E258D128C4853AA28E1ADAA66E67AAA407EFA87B30A4D742C71F3E593C'
   checksumType  = 'sha256'
 }
 
