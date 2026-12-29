@@ -1,0 +1,234 @@
+name: Publish Packages
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Package to check/publish"
+        type: choice
+        default: "all"
+        options:
+          - all
+          - fastfetch
+          - nexttrace
+          - qbittorrent-enhanced
+      dry_run:
+        description: "Pack, install, smoke-test, and uninstall without pushing or committing"
+        type: boolean
+        default: false
+      force_test:
+        description: "Test current .nuspec version(s) without publishing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: chocolatey-packages-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check Updates
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      has_targets: ${{ steps.plan.outputs.has_targets }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      has_check_errors: ${{ steps.plan.outputs.has_check_errors }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Check package updates
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          args=(
+            scripts/package_manager.py check
+            --config packages.json
+            --package "${{ inputs.package || 'all' }}"
+            --output plan.json
+            --github-output "$GITHUB_OUTPUT"
+          )
+          if [ "${{ inputs.force_test }}" = "true" ]; then
+            args+=(--force-current)
+          fi
+          python3 "${args[@]}"
+
+  verify_and_publish:
+    name: Verify & Publish (${{ matrix.id }} ${{ matrix.version }})
+    needs: check
+    if: needs.check.outputs.has_targets == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.check.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Apply package update
+        shell: pwsh
+        run: |
+          python scripts/package_manager.py apply `
+            --config packages.json `
+            --id "${{ matrix.id }}" `
+            --version "${{ matrix.version }}" `
+            --url "${{ matrix.url }}" `
+            --sha256 "${{ matrix.sha256 }}"
+
+      - name: Pack, install, smoke-test, and uninstall
+        shell: pwsh
+        run: |
+          scripts/Test-Package.ps1 `
+            -ConfigPath packages.json `
+            -PackageId "${{ matrix.id }}" `
+            -Version "${{ matrix.version }}" `
+            -ArtifactDir "artifacts"
+
+      - name: Push package to Chocolatey Community Repository
+        if: inputs.dry_run != true && matrix.publishable == true
+        shell: pwsh
+        env:
+          CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CHOCO_API_KEY)) {
+            throw "CHOCO_API_KEY secret is not configured."
+          }
+          $nupkg = "artifacts\${{ matrix.id }}.${{ matrix.version }}.nupkg"
+          & choco push $nupkg --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY --timeout 300
+          if ($LASTEXITCODE -ne 0) {
+            throw "choco push failed with exit code $LASTEXITCODE"
+          }
+          New-Item -ItemType Directory -Path "receipt" -Force | Out-Null
+          $receipt = @{
+            id      = "${{ matrix.id }}"
+            version = "${{ matrix.version }}"
+            tag     = "${{ matrix.tag }}"
+            url     = "${{ matrix.url }}"
+            sha256  = "${{ matrix.sha256 }}"
+          }
+          $receipt | ConvertTo-Json -Depth 3 | Set-Content -Path "receipt\published-${{ matrix.id }}.json" -Encoding UTF8
+
+      - name: Upload published receipt artifact
+        if: inputs.dry_run != true && matrix.publishable == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-${{ matrix.id }}
+          path: receipt/published-${{ matrix.id }}.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Collect Chocolatey diagnostic log on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path "diag" -Force | Out-Null
+          $chocoLog = "C:\ProgramData\chocolatey\logs\chocolatey.log"
+          if (Test-Path -LiteralPath $chocoLog) {
+            Get-Content -LiteralPath $chocoLog -Tail 500 | Set-Content -Path "diag\chocolatey.log" -Encoding UTF8
+          } else {
+            "Chocolatey log not found at $chocoLog" | Set-Content -Path "diag\chocolatey.log" -Encoding UTF8
+          }
+
+      - name: Upload failure diagnostic artifact
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-diag-${{ matrix.id }}
+          path: diag/chocolatey.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  commit_updates:
+    name: Commit Published Updates
+    needs: [check, verify_and_publish]
+    if: always() && needs.check.outputs.has_targets == 'true' && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download published receipts
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: published-*
+          path: receipts
+          merge-multiple: true
+
+      - name: Apply receipts and push commits
+        run: |
+          shopt -s nullglob
+          files=(receipts/*.json)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No published package receipts found; skipping commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          committed=0
+          for receipt in "${files[@]}"; do
+            id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$receipt")
+            version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$receipt")
+            url=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["url"])' "$receipt")
+            sha256=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$receipt")
+
+            python3 scripts/package_manager.py apply \
+              --config packages.json \
+              --id "$id" \
+              --version "$version" \
+              --url "$url" \
+              --sha256 "$sha256"
+
+            git add "$id/$id.nuspec" "$id/tools/chocolateyinstall.ps1"
+            if ! git diff --cached --quiet; then
+              git commit -m "$id: update to v$version"
+              committed=$((committed + 1))
+            fi
+          done
+
+          if [ "$committed" -gt 0 ]; then
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Fail job if any verification or check step failed
+        if: always()
+        run: |
+          if [ "${{ needs.verify_and_publish.result }}" = "failure" ] || [ "${{ needs.check.outputs.has_check_errors }}" = "true" ]; then
+            echo "One or more packages failed verification or update checks."
+            exit 1
+          fi

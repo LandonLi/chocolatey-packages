@@ -11,7 +11,7 @@ $packageArgs = @{
 
 if ($key.Count -eq 1) {
   $key | % { 
-    $packageArgs['file'] = "$($_.UninstallString)"
+    $packageArgs['file'] = "$($_.UninstallString.Trim('"'))"
     Uninstall-ChocolateyPackage @packageArgs
   }
 }

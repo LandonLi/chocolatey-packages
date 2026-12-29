@@ -1,0 +1,36 @@
+name: Diagnose Failure
+
+on:
+  workflow_run:
+    workflows: ["Publish Packages"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: Diagnose Workflow Failure
+    runs-on: ubuntu-latest
+    if: github.event.workflow_run.conclusion == 'failure' && vars.ENABLE_AI_DIAGNOSIS == 'true'
+    permissions:
+      actions: read
+      issues: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run failure diagnosis
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_API_BASE: ${{ vars.AI_API_BASE }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
+        run: python3 scripts/diagnose_failure.py

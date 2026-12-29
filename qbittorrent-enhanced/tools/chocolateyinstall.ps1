@@ -1,19 +1,17 @@
-﻿$ErrorActionPreference = 'Stop';
+﻿$ErrorActionPreference = 'Stop'
 
-$url = 'https://github.com/c0re100/qBittorrent-Enhanced-Edition/releases/download/release-5.3.2.10/qbittorrent_enhanced_5.3.2.10_x64_setup.exe'
-$Checksum = '6e407ee288f9c7b5060336e8ac8bef2124ca513a0316b9493e1e8a589b2e6cc3'
+$url64      = 'https://github.com/c0re100/qBittorrent-Enhanced-Edition/releases/download/release-5.3.2.10/qbittorrent_enhanced_5.3.2.10_x64_setup.exe'
+$checksum64 = '6E407EE288F9C7B5060336E8AC8BEF2124CA513A0316B9493E1E8A589B2E6CC3'
 
 $packageArgs = @{
   packageName    = $env:ChocolateyPackageName
-  fileType       = "exe"
-  url            = $url
-  url64bit       = $url
-  silentArgs     = "/S"
-  softwareName   = "qbittorrent*"
-  checksum       = $Checksum
-  checksumType   = "sha256"
-  checksum64     = $Checksum
-  checksumType64 = "sha256"
+  fileType       = 'exe'
+  url64bit       = $url64
+  silentArgs     = '/S'
+  softwareName   = 'qbittorrent*'
+  checksum64     = $checksum64
+  checksumType64 = 'sha256'
+  validExitCodes = @(0)
 }
 
 Install-ChocolateyPackage @packageArgs

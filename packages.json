@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "packages": [
+    {
+      "id": "fastfetch",
+      "github_repo": "fastfetch-cli/fastfetch",
+      "tag_prefix": "",
+      "asset_pattern": "fastfetch-windows-amd64.zip",
+      "allow_prerelease": false,
+      "smoke_test": {
+        "type": "cli",
+        "shim_name": "fastfetch.exe",
+        "args": ["--version"],
+        "expect_version_in_output": true
+      }
+    },
+    {
+      "id": "nexttrace",
+      "github_repo": "nxtrace/NTrace-core",
+      "tag_prefix": "v",
+      "asset_pattern": "nexttrace_windows_amd64.exe",
+      "allow_prerelease": false,
+      "smoke_test": {
+        "type": "cli",
+        "shim_name": "nexttrace.exe",
+        "args": ["--version"],
+        "expect_version_in_output": true
+      }
+    },
+    {
+      "id": "qbittorrent-enhanced",
+      "github_repo": "c0re100/qBittorrent-Enhanced-Edition",
+      "tag_prefix": "release-",
+      "asset_pattern": "qbittorrent_enhanced_{version}_x64_setup.exe",
+      "allow_prerelease": false,
+      "smoke_test": {
+        "type": "installer",
+        "binary_path": "C:\\Program Files\\qBittorrent\\qbittorrent.exe",
+        "registry_display_name": "qBittorrent*"
+      }
+    }
+  ]
+}

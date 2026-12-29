@@ -1,8 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>fastfetch</id>
     <version>2.73.1</version>
     <packageSourceUrl>https://github.com/LandonLi/chocolatey-packages/tree/master/fastfetch</packageSourceUrl>
+    <owners>LandonLi</owners>
     <title>fastfetch (Install)</title>
     <authors>LinusDierheimer,CarterLi</authors>
     <projectUrl>https://github.com/fastfetch-cli/fastfetch</projectUrl>

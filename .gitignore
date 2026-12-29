@@ -2,3 +2,10 @@
 *.zip
 *.exe
 *.7z
+
+.env
+.env.*
+__pycache__/
+*.pyc
+.pytest_cache/
+artifacts/
