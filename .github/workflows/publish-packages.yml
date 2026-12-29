@@ -188,6 +188,7 @@ jobs:
           merge-multiple: true
 
       - name: Apply receipts and push commits
+        id: apply_commits
         run: |
           shopt -s nullglob
           files=(receipts/*.json)
@@ -200,6 +201,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           committed=0
+          published_list=""
           for receipt in "${files[@]}"; do
             id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$receipt")
             version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$receipt")
@@ -217,13 +219,34 @@ jobs:
             if ! git diff --cached --quiet; then
               git commit -m "$id: update to v$version"
               committed=$((committed + 1))
+              published_list="${published_list}- ${id} v${version}"$'\n'
             fi
           done
 
           if [ "$committed" -gt 0 ]; then
             git pull --rebase origin "${GITHUB_REF_NAME}"
             git push origin "HEAD:${GITHUB_REF_NAME}"
+            {
+              echo "published_count=$committed"
+              echo "published_list<<EOF"
+              printf '%s' "$published_list"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Notify Pushover on published updates
+        if: steps.apply_commits.outputs.published_count > 0
+        env:
+          PUSHOVER_APP_TOKEN: ${{ secrets.PUSHOVER_APP_TOKEN }}
+          PUSHOVER_USER_KEY: ${{ secrets.PUSHOVER_USER_KEY }}
+          PUBLISHED_LIST: ${{ steps.apply_commits.outputs.published_list }}
+        run: |
+          python3 scripts/notify_pushover.py \
+            --title "Chocolatey Published (${{ steps.apply_commits.outputs.published_count }})" \
+            --message "$PUBLISHED_LIST" \
+            --priority 0 \
+            --url "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --url-title "View Workflow Run"
 
       - name: Fail job if any verification or check step failed
         if: always()
@@ -258,4 +281,6 @@ jobs:
           AI_API_KEY: ${{ secrets.AI_API_KEY }}
           AI_API_BASE: ${{ vars.AI_API_BASE }}
           AI_MODEL: ${{ vars.AI_MODEL }}
+          PUSHOVER_APP_TOKEN: ${{ secrets.PUSHOVER_APP_TOKEN }}
+          PUSHOVER_USER_KEY: ${{ secrets.PUSHOVER_USER_KEY }}
         run: python3 scripts/diagnose_failure.py

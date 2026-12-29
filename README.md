@@ -39,3 +39,4 @@ Package updates are managed declaratively in [`packages.json`](packages.json) an
   - `dry_run`: Build, install, smoke-test, and uninstall without pushing or committing.
   - `force_test`: Re-test the current `.nuspec` version(s) without publishing.
 - **Optional AI Failure Diagnosis**: Set repository variable `ENABLE_AI_DIAGNOSIS=true` (and optional `AI_API_KEY`, `AI_API_BASE`, `AI_MODEL` secrets/vars) to enable the `diagnose` job in [`.github/workflows/publish-packages.yml`](.github/workflows/publish-packages.yml), which opens or updates a `ci-failure` issue on workflow failures.
+- **Optional Pushover Notifications**: Set repository secrets `PUSHOVER_APP_TOKEN` and `PUSHOVER_USER_KEY` to receive a single summary notification on successful publishes (priority `0`) and a high-priority alert on failures (priority `1`) linking to the diagnosis issue. Routine no-update checks and `dry_run` tests never send notifications.

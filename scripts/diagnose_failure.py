@@ -253,7 +253,7 @@ def build_raw_summary(
     return "\n".join(lines)
 
 
-def upsert_failure_issue(repo: str, token: str, run_id: str, body: str) -> None:
+def upsert_failure_issue(repo: str, token: str, run_id: str, body: str) -> str:
     query = urllib.parse.urlencode({"state": "open", "labels": ISSUE_LABEL, "per_page": 10})
     list_url = f"https://api.github.com/repos/{repo}/issues?{query}"
     status, resp_body = github_request(list_url, token)
@@ -268,7 +268,7 @@ def upsert_failure_issue(repo: str, token: str, run_id: str, body: str) -> None:
         if c_status not in (200, 201):
             raise RuntimeError(f"Failed to comment on issue #{issue_number}: HTTP {c_status}")
         print(f"Commented on existing {ISSUE_LABEL} issue #{issue_number}")
-        return
+        return issues[0].get("html_url") or f"https://github.com/{repo}/issues/{issue_number}"
 
     create_url = f"https://api.github.com/repos/{repo}/issues"
     title = f"CI Failure: Publish Packages (run {run_id})"
@@ -281,7 +281,9 @@ def upsert_failure_issue(repo: str, token: str, run_id: str, body: str) -> None:
     if c_status not in (200, 201):
         raise RuntimeError(f"Failed to create issue: HTTP {c_status} {c_body.decode('utf-8', errors='replace')}")
     created = json.loads(c_body.decode("utf-8"))
-    print(f"Created new {ISSUE_LABEL} issue #{created.get('number')}")
+    number = created.get("number")
+    print(f"Created new {ISSUE_LABEL} issue #{number}")
+    return created.get("html_url") or f"https://github.com/{repo}/issues/{number}"
 
 
 def main() -> int:
@@ -328,7 +330,31 @@ def main() -> int:
     else:
         final_body = raw_summary
 
-    upsert_failure_issue(repo, token, run_id, final_body)
+    issue_url = upsert_failure_issue(repo, token, run_id, final_body)
+
+    try:
+        from notify_pushover import send_pushover
+
+        failed_names = ", ".join(j.get("name", "unknown") for j in failed_jobs) or "unknown"
+        summary_msg = f"Failed job(s): {failed_names}"
+        if ai_section:
+            first_lines = " ".join(
+                line.strip()
+                for line in ai_section.splitlines()
+                if line.strip() and not line.strip().startswith("#")
+            )
+            if first_lines:
+                summary_msg += f"\n\n{first_lines[:600]}"
+        send_pushover(
+            title=f"Chocolatey CI Failed (run #{run_id})",
+            message=summary_msg,
+            priority=1,
+            url=issue_url,
+            url_title="View Diagnosis Issue",
+        )
+    except Exception as exc:
+        print(f"Pushover notification skipped due to error: {exc}", file=sys.stderr)
+
     return 0
 
 
