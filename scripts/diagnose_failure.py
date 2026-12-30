@@ -23,6 +23,8 @@ REDACTION_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-+/=]+", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]+\b"), "[REDACTED_GH_TOKEN]"),
     (re.compile(r"\bsk-[A-Za-z0-9\-_]{16,}\b"), "[REDACTED_API_KEY]"),
+    (re.compile(r"\bAQ\.[A-Za-z0-9\-_]{20,}\b"), "[REDACTED_API_KEY]"),
+    (re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b"), "[REDACTED_API_KEY]"),
     (re.compile(r"(--api-key|-k)\s+\S+", re.IGNORECASE), r"\1 [REDACTED]"),
     (
         re.compile(
